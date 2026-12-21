@@ -15,8 +15,13 @@ module.exports = (req,res,next)=>{
 
         const {_id} = payload
         User.findById(_id).then(userdata=>{
+            if(!userdata){
+                return res.status(401).json({error:"you must be logged in"})
+            }
             req.user = userdata
             next()
+        }).catch(()=>{
+            return res.status(401).json({error:"you must be logged in"})
         })
         
         

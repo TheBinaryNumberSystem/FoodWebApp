@@ -74,7 +74,9 @@ const Navbar=()=> {
     }).then(res=>res.json())
     .then(results=>{
       console.log(results)
-      setUserDetails(results.user)
+      if(Array.isArray(results.user)){
+        setUserDetails(results.user)
+      }
     })
  }     
   return (
@@ -98,7 +100,7 @@ const Navbar=()=> {
         {/* Collections */}
         <ul className="collection">
                {userDetails.map(item=>{
-                 return <Link to={ "/productdescription/"+item._id} onClick={()=>{
+                 return <Link key={item._id} to={ "/productdescription/"+item._id} onClick={()=>{
                    M.Modal.getInstance(searchModal.current).close()
                    setSearch('')
                  }}><li className="collection-item">{item.title}</li></Link> 

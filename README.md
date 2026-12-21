@@ -1,82 +1,107 @@
-# <p align="center">Food Ordering WebApp</p>
+# FoodWebApp
 
-[![Website](https://img.shields.io/badge/Website-No-brightgreen)]() 
-[![HitCount](http://hits.dwyl.com/VGandhi27/FoodWebApp.svg)](http://hits.dwyl.com/VGandhi27/FoodWebApp)
-[![GitHub forks](https://img.shields.io/github/forks/VGandhi27/FoodWebApp?label=Forks)](https://github.com/VGandhi27/FoodWebApp/network)                                                                                      [![GitHub stars](https://img.shields.io/github/stars/VGandhi27/FoodWebApp?label=Stars)](https://github.com/VGandhi27/Portfolio-ReactJs/stargazers)                                                                                                                                                      ![Github License](https://img.shields.io/badge/Licence-MIT-blueviolet)                                                                                                                                              [![contributors](https://img.shields.io/badge/contributors-1-orange)](https://img.shields.io/badge/contributors-1-orange) 
+A full-stack food ordering web application with authentication, product browsing, search, cart management, user profiles, and item creation.
 
-## Table of Contents
-- [General Info](#general_info)
-- [Features to implement in future](#features_for_future)
-- [Tech Stack Used](#tech)
-- [Prerequisites to run the project](#prerequisites)
-- [Steps to run the project](#steps)
-- [Live Project](#live)
-- [Contact](#contact)
+## Tech Stack
 
-## <p id="general_info">General Info</p>
-The project's main aim is to develop a web-based application that will make it possible for the customer to order food using this app.
+- **Frontend (`client/`):** React 18, React Router 6, Materialize CSS, Firebase Auth (Google Sign-In)
+- **Backend (`Server/`):** Node.js, Express 4, MongoDB (Mongoose), JWT, bcryptjs, CORS
+- **Media Uploads:** Cloudinary
 
-In this, we are also creating a food recommendation app that will substitute the manual ordering system  with an automated one.
+## Prerequisites
 
-There is a separate module where each task that was identified as necessary in order to develop the Food Web App or Food Ordering WebApp successfully is presented and described in detail
-- This project aims to create two interfaces that are Customer, Admin
-- User Interface- Used to create an interface where the Customer can place orders, review etc
-- Admin Interface- Used to create an interface where the Admin can add the food products, modify them, delete the food product
-- It also provides good authentication so that the legitimate user can use this app
-- Backend using MongoDB
+- [Node.js](https://nodejs.org/) (LTS recommended) and npm
+- MongoDB (local instance or a [MongoDB Atlas](https://www.mongodb.com/atlas) cluster)
+- Git
 
-At present, only the frontend and Backend of the website have been developed, which consists of the landing page,sign-in and sign-up and profile and cart and product description page.
+## Project Structure
 
-## <p id="features_for_future">Features to implement in future:</p>
-- Recommendation System using Unsupervised Learning
-- Payment Gateway to be established.
-- GPS tracking needs to be done.
-- Google,Facebook authentication 
+```text
+FoodWebApp/
+├── client/          # React frontend (port 3000, proxies API calls to :4000)
+├── Server/          # Express + MongoDB backend (port 4000)
+└── package.json     # Root helper scripts
+```
 
-## <p id="tech">Tech Stack Used:</p>
-**Frontend:**
+## Local Setup
 
-![reactjs](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)&nbsp;
-![react-router](https://img.shields.io/badge/React_Router-CA4245?style=for-the-badge&logo=react-router&logoColor=white)&nbsp;
-![redux](https://img.shields.io/badge/Redux-593D88?style=for-the-badge&logo=redux&logoColor=white)&nbsp;
-![tailwindcss](https://img.shields.io/badge/Tailwind_CSS-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)&nbsp;
-![mui](https://img.shields.io/badge/Material--UI-0081CB?style=for-the-badge&logo=material-ui&logoColor=white)&nbsp;
+1. **Clone the repository**
 
-**Backend:**
+   ```bash
+   git clone https://github.com/TheBinaryNumberSystem/FoodWebApp.git
+   cd FoodWebApp
+   ```
 
-![nodejs](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)&nbsp;
-![expressjs](https://img.shields.io/badge/Express.js-000000?style=for-the-badge&logo=express&logoColor=white)&nbsp;
-![mongodb](https://img.shields.io/badge/MongoDB-4EA94B?style=for-the-badge&logo=mongodb&logoColor=white)&nbsp;
-![jwt](	https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=JSON%20web%20tokens&logoColor=white)&nbsp;
+2. **Install dependencies**
 
-**Cloud Storage:** [Cloudinary](https://cloudinary.com/) 
+   Install packages for both the backend and frontend:
 
+   ```bash
+   npm --prefix Server install
+   npm --prefix client install
+   ```
 
-## <p id="prerequisites">Prerequisite to run the project in your desktop</p>
-It is recommended that your laptop should have the following specifications in order to run this project:
-- NodeJs
-- npm 
-- Visual Studio Code (or any other IDE)
-- git
+3. **Configure the backend**
 
-## <p id="steps">Steps to run the project:</p>
-1. Clone the project using the git clone command in terminal
-   - ```git clone https://github.com/VGandhi27/FoodWebApp.git ```
-2. Open the FoodWebApp folder in Visual Studio Code (or any other IDE)
-3. In the terminal section of the Visual Studio Code run the following command 
-   - ```npm i``` - It will install all the node modules/libraries to run this WebApp 
-4. Now run the following command
-   - ``` cd server npm start``` - It will start the server
-   - ``` cd client npm start``` - It will host the project on a local server
-## <p id="live">Live Project link</p>
-[https://goodnessfood.netlify.app](https://goodnessfood.netlify.app/)
+   `Server/App.js` and `Server/middleware/requireLogin.js` read `MONGOURI` and `JWT_SECRET` from `Server/Key.js`. Update it with your own values before running locally:
 
+   ```js
+   module.exports = {
+     MONGOURI: "your-mongodb-connection-string",
+     JWT_SECRET: "your-jwt-secret",
+   };
+   ```
 
-## <p id="contact">📬 Contact</p>
-If you want to contact me, you can reach me through the below handles.
+   > Avoid committing real credentials or production secrets to public repositories.
 
-&nbsp; [![Linkedin Badge](https://img.shields.io/badge/-vidushi_gandhi-blue?style=flat&logo=Linkedin&logoColor=white)](https://www.linkedin.com/in/vidushi-gandhi27/)  <a href="https://www.instagram.com/vgandhi72/"><img src="https://img.shields.io/badge/-@vgandhi72-E4405F?style=flat&logo=Instagram&logoColor=white"/></a> &nbsp;
+4. **Optional third-party configuration**
 
-### Show some ❤️ by starring this repository!
+   - **Firebase (Google Sign-In):** Configured in `client/src/firebase.js` (and `client/.env` for `VITE_FIREBASE_API_KEY`). Replace with your own Firebase project config if needed.
+   - **Cloudinary (Image Uploads):** Configured in `client/src/components/screens/CreatePost.js` (`upload_preset` and `cloud_name`). Replace with your own Cloudinary settings if needed.
 
+## Running Locally
 
+### Option 1: Run both server and client together (Windows)
+
+From the project root:
+
+```bash
+npm run dev
+```
+
+### Option 2: Run in two separate terminals (All platforms)
+
+Terminal 1 (Backend on `http://localhost:4000`):
+
+```bash
+npm run server
+```
+
+Terminal 2 (Frontend on `http://localhost:3000`):
+
+```bash
+npm run client
+```
+
+> `client/package.json` sets `"proxy": "http://localhost:4000"`, so frontend API calls (`/signin`, `/signup`, `/allpost`, `/mypost`, etc.) are automatically forwarded to the Express server during development.
+
+## Production Build
+
+To build the frontend static bundle:
+
+```bash
+npm --prefix client run build
+```
+
+## Key Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run server` | Starts the Express backend (`node App.js` on port `4000`) |
+| `npm run client` | Starts the React dev server (port `3000`) |
+| `npm run dev` | Runs server and client concurrently (Windows) |
+| `npm --prefix client run build` | Creates a production build in `client/build` |
+
+## License
+
+This project is licensed under the MIT License. See [license](license) for details.

@@ -102,8 +102,7 @@ router.put('/addCart',requireLogin,cart,(req,res)=>{
         if(err){
             return res.status(422).json('not working')
         }else{
-            //  
-            console.log('result')
+            return res.json(result)
         }
     })
   })
@@ -118,8 +117,7 @@ router.put('/removeCart',requireLogin,(req,res)=>{
         if(err){
             return res.status(422).json({error:err})
         }else{
-            //  
-            console.log(result)
+            return res.json(result)
         }
     })
   })

@@ -4,6 +4,9 @@
   "description": "open source gssoc",
   "main": "index.js",
   "scripts": {
+    "server": "npm --prefix Server start",
+    "client": "npm --prefix client start",
+    "dev": "Server\\node_modules\\.bin\\concurrently \"npm --prefix Server start\" \"npm --prefix client start\"",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "author": "",

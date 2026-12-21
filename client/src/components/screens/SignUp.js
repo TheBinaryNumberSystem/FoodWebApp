@@ -20,7 +20,7 @@ const PostData =()=>{
    M.toast({html: "Invalid Email", classes:"#d32f2f red darken-2"})
    return
   }  
-  fetch("http://localhost:3000/signup",{
+  fetch("/signup",{
     method:"post",
     headers:{
       "Content-Type":"application/json"

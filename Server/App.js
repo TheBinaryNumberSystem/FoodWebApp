@@ -1,4 +1,5 @@
 const express = require('express')
+const cors = require('cors')
 const app=express()
 const mongoose =require('mongoose')
 const PORT =4000
@@ -19,12 +20,15 @@ mongoose.connection.on('error',(err)=>{
 
 require('./models/User')
 require('./models/Post')
+require('./models/Cart')
 
 
+app.use(cors())
 app.use(express.json())
 app.use(require('./routes/Auth'))
 app.use(require('./routes/Post'))
 app.use(require('./routes/User'))
+app.use(require('./routes/Cart'))
 
 
 if(process.env.Node_ENV=='production'){

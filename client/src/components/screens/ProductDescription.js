@@ -3,7 +3,7 @@ import {UserContext} from '../../App'
 import {useParams} from 'react-router-dom'
 import M from 'materialize-css'
 const ProductDescription  = ()=>{
-    const [PostDesc,setPostDesc] = useState([])
+    const [PostDesc,setPostDesc] = useState(null)
     const {state,dispatch} = useContext(UserContext)
     const {postid}=useParams()
      console.log(postid)
@@ -15,10 +15,11 @@ const ProductDescription  = ()=>{
        }).then(res=>res.json())
        .then(result=>{
            console.log(result.posting)
-           setPostDesc(result.posting)
-           console.log(PostDesc);
+           if(result && result.posting){
+               setPostDesc(result.posting)
+           }
        })
-    },[])
+    },[postid])
 
     const likePost = (id)=>{
       fetch('/like',{
@@ -33,14 +34,7 @@ const ProductDescription  = ()=>{
       }).then(res=>res.json())
       .then(result=>{
                  console.log(result)
-                 const newData = (PostDesc=>{
-            if(PostDesc._id==result._id){
-                return result
-            }else{
-                return PostDesc
-            }
-        })
-        setPostDesc(newData)
+        setPostDesc(result)
         M.toast({html: "Add To Cart", classes:"#43a047 green darken-1"})
 
       }).catch(err=>{
@@ -59,16 +53,7 @@ const unlikePost = (id)=>{
           })
       }).then(res=>res.json())
       .then(result=>{
-        //   console.log(result)
-        const newData = (PostDesc=>{
-            if(PostDesc._id==result._id){
-                return result
-            }else{
-                return PostDesc
-                
-            }
-        })
-        setPostDesc(newData)
+        setPostDesc(result)
         M.toast({html: "Return from Cart", classes:"#43a047 green darken-1"})
       }).catch(err=>{
         console.log(err)

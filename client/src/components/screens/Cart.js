@@ -16,7 +16,9 @@ const Cart = () => {
         }).then(res=>res.json())
         .then(result=>{
             console.log(result)
-            setData(result.mypost)
+            if(Array.isArray(result.mypost)){
+                setData(result.mypost)
+            }
         })
      },[])
 
@@ -32,18 +34,8 @@ const Cart = () => {
             })
         }).then(res=>res.json())
         .then(result=>{
-          //   console.log(result)
-          const newData = (data=>{
-              if(data._id==result._id){
-                  return result
-              }else{
-                  return data
-                  
-              }
-          })
-          setData(newData)
-          console.log(data)
-          M.toast({html: "Remove from Cart", className:"#43a047 green darken-1"})
+          setData(prev => prev.filter(item => item._id !== result._id))
+          M.toast({html: "Remove from Cart", classes:"#43a047 green darken-1"})
         }).catch(err=>{
           console.log(err)
       })
@@ -55,23 +47,24 @@ const Cart = () => {
     <>
       <div className="small-container cart-page">
            <table>
+               <thead>
                <tr>
                    <th>Product</th>
                    <th>Quantity</th>
                    <th>Subtotal</th>
                </tr>
-               
-               
+               </thead>
+               <tbody>
                  {
                      data.map(item=>{
-                        return(<tr >
+                        return(<tr key={item._id}>
                    <td >
-                        <div className="cart-info" key={item._id}>
+                        <div className="cart-info">
                            <img src={item.photo} alt=""/>
                        <div>
                            <p>{item.title}</p>
                            <small>&#8377;{item.body}</small><br/>
-                           <a href="" onClick={()=>{unlikePost(data._id)}}>Remove</a>
+                           <button type="button" className="btn-flat red-text" style={{padding:0}} onClick={()=>{unlikePost(item._id)}}>Remove</button>
                        </div>
                         </div>
                        
@@ -82,8 +75,7 @@ const Cart = () => {
                     )
                 })
                } 
-                   
-             
+               </tbody>
           </table>
  
           

@@ -15,7 +15,9 @@ const Profile  = ()=>{
        }).then(res=>res.json())
        .then(result=>{
            console.log(result)
-           setPics(result.mypost)
+           if(Array.isArray(result.mypost)){
+               setPics(result.mypost)
+           }
        })
     },[])
 
@@ -55,10 +57,9 @@ const Profile  = ()=>{
       {
         mypics.map(item=>{
           return(
-            <>
-<div className="row">
+            <div className="row" key={item._id}>
     <div className="col s12">
-      <div className="card medium" key={ item._id}>
+      <div className="card medium">
         <div className="card-image">
         <img key={ item._id}className='item' src={item.photo} alt={item.title} />
         </div>
@@ -75,7 +76,6 @@ const Profile  = ()=>{
       </div>
     </div>
   </div>
-  </>
           )
           
         })
