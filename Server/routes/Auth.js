@@ -1,79 +1,66 @@
-const express =require('express')
-const router =express.Router()
-const mongoose=require('mongoose')
-const User=mongoose.model("User")
-const bcrypt=require("bcryptjs")
-const jwt=require('jsonwebtoken')
-const { JWT_SECRET }=require("../Key")
+const express = require("express");
+const router = express.Router();
+const { authService } = require("../auth-services");
+const { validate } = require("../auth-services/middleware/validate");
+const {
+  registerValidator,
+  loginValidator,
+} = require("../auth-services/validators/auth.validators");
+const authConfig = require("../auth-services/config/env");
 
+// Legacy compatibility routes delegating to the shared modular auth-services module.
+// Prefer /api/auth/* for all new clients.
 
+router.post("/signup", registerValidator, validate, async (req, res, next) => {
+  try {
+    const { name, email, phoneno, password, address, sector, city } = req.body;
+    const result = await authService.register({
+      name,
+      email,
+      phoneno,
+      password,
+      address,
+      sector,
+      city,
+    });
+    return res.status(201).json({ success: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
 
+router.post("/signin", loginValidator, validate, async (req, res, next) => {
+  try {
+    const { identifier, email, username, phoneno, password } = req.body;
+    const result = await authService.login(
+      { identifier, email, username, phoneno, password },
+      {
+        userAgent: req.headers["user-agent"] || "",
+        ip: req.ip || req.socket?.remoteAddress || "",
+      }
+    );
 
-router.post('/signup',(req,res)=>{
-   const {name,email,password,address,sector,city,phoneno}=req.body
-   if(!email||!password||!name||!address ||!sector||!city||!phoneno){ 
-     return res.status(422).json({error:"Please add all the Credential"})
-   }
- User.findOne({email:email})
- .then((savedUser)=>{
-    if(savedUser){
-        return res.status(422).json({error:"User already Exists with that email"})
+    res.cookie(authConfig.cookie.refreshCookieName, result.tokens.refreshToken, {
+      httpOnly: authConfig.cookie.httpOnly,
+      secure: authConfig.cookie.secure,
+      sameSite: authConfig.cookie.sameSite,
+      path: authConfig.cookie.path,
+      expires: result.tokens.refreshExpiresAt,
+    });
 
-    }
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+      token: result.tokens.accessToken,
+      accessToken: result.tokens.accessToken,
+      accessTokenExpiresIn: result.tokens.accessTokenExpiresIn,
+      refreshToken: result.tokens.refreshToken,
+      refreshTokenExpiresIn: result.tokens.refreshTokenExpiresIn,
+      user: result.user,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
 
-    bcrypt.hash(password,12)
-    .then(hashedpassword=>{
-        const user=new User({
-            email,
-            password:hashedpassword,
-            name,
-            address,sector,city,phoneno
-        })
-        user.save()
-        .then(user=>{
-             res.json({message:"saved successfully"})
-        })
-        .catch(err=>{
-            console.log(err)
-        })
-    
-    })
-
-   
- })
- .catch(err=>{
-    console.log(err)
- })
- 
-})
-
-
-router.post('/signin',(req,res)=>{
-    const {email,password} = req.body
-    if(!email || !password){
-       return res.status(422).json({error:"please add email or password"})
-    }
-    User.findOne({email:email})
-    .then(savedUser=>{
-        if(!savedUser){
-           return res.status(422).json({error:"Invalid Email or password"})
-        }
-        bcrypt.compare(password,savedUser.password)
-        .then(doMatch=>{
-            if(doMatch){
-                // res.json({message:"successfully signed in"})
-               const token = jwt.sign({_id:savedUser._id},JWT_SECRET)
-               const {_id,name,email,followers,following,pic} = savedUser
-               res.json({token,user:{_id,name,email,followers,following,pic}})
-            }
-            else{
-                return res.status(422).json({error:"Invalid Email or password"})
-            }
-        })
-        .catch(err=>{
-            console.log(err)
-        })
-    })
-})
-
-module.exports=router
+module.exports = router;

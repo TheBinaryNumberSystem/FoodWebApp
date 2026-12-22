@@ -4,7 +4,7 @@ A full-stack food ordering web application with authentication, product browsing
 
 ## Tech Stack
 
-- **Frontend (`client/`):** React 18, React Router 6, Materialize CSS, Firebase Auth (Google Sign-In)
+- **Frontend (`client/`):** React 18, React Router 6, Tailwind CSS 3
 - **Backend (`Server/`):** Node.js, Express 4, MongoDB (Mongoose), JWT, bcryptjs, CORS
 - **Media Uploads:** Cloudinary
 
@@ -12,6 +12,7 @@ A full-stack food ordering web application with authentication, product browsing
 
 - [Node.js](https://nodejs.org/) (LTS recommended) and npm
 - MongoDB (local instance or a [MongoDB Atlas](https://www.mongodb.com/atlas) cluster)
+- [Cloudinary](https://cloudinary.com/) account (with an **unsigned** upload preset) for uploading food item images
 - Git
 
 ## Project Structure
@@ -41,23 +42,26 @@ FoodWebApp/
    npm --prefix client install
    ```
 
-3. **Configure the backend**
+3. **Configure environment variables**
 
-   `Server/App.js` and `Server/middleware/requireLogin.js` read `MONGOURI` and `JWT_SECRET` from `Server/Key.js`. Update it with your own values before running locally:
+   - **Backend (`Server/.env`):** Copy `Server/.env.example` to `Server/.env` and set your own values:
 
-   ```js
-   module.exports = {
-     MONGOURI: "your-mongodb-connection-string",
-     JWT_SECRET: "your-jwt-secret",
-   };
-   ```
+     ```env
+     MONGOURI=mongodb+srv://<db_username>:<db_password>@<cluster>.mongodb.net/foodwebapp?retryWrites=true&w=majority
+     JWT_SECRET=your-long-random-secret
+     DEFAULT_USER_PIC=
+     ```
 
-   > Avoid committing real credentials or production secrets to public repositories.
+     `Server/Key.js` automatically loads `Server/.env` (or falls back to host environment variables in deployment). `DEFAULT_USER_PIC` is optional.
 
-4. **Optional third-party configuration**
+   - **Frontend (`client/.env`):** Copy `client/.env.example` to `client/.env` and set your Cloudinary details:
 
-   - **Firebase (Google Sign-In):** Configured in `client/src/firebase.js` (and `client/.env` for `VITE_FIREBASE_API_KEY`). Replace with your own Firebase project config if needed.
-   - **Cloudinary (Image Uploads):** Configured in `client/src/components/screens/CreatePost.js` (`upload_preset` and `cloud_name`). Replace with your own Cloudinary settings if needed.
+     ```env
+     REACT_APP_CLOUDINARY_CLOUD_NAME=your-cloudinary-cloud-name
+     REACT_APP_CLOUDINARY_UPLOAD_PRESET=your-unsigned-upload-preset
+     ```
+
+   > Never commit real credentials or `.env` files to public repositories.
 
 ## Running Locally
 

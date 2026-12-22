@@ -2,3 +2,6 @@ node_modules
 
 Dev.js
 .vercel
+.env
+.env.*
+!.env.example
