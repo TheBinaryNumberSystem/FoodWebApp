@@ -56,10 +56,26 @@ exports.register = async (req, res, next) => {
   }
 };
 
+exports.updatePendingEmail = async (req, res, next) => {
+  try {
+    const { registrationToken, newEmail } = req.body;
+    const result = await authService.updatePendingRegistrationEmail({
+      registrationToken,
+      newEmail,
+    });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+};
+
 exports.verifyEmail = async (req, res, next) => {
   try {
-    const { email, otp } = req.body;
-    const result = await authService.verifyEmail({ email, otp }, getRequestMeta(req));
+    const { email, otp, registrationToken } = req.body;
+    const result = await authService.verifyEmail(
+      { email, otp, registrationToken },
+      getRequestMeta(req)
+    );
     setRefreshCookie(res, result.tokens.refreshToken, result.tokens.refreshExpiresAt);
 
     return res.status(200).json({
@@ -76,8 +92,8 @@ exports.verifyEmail = async (req, res, next) => {
 
 exports.resendVerificationOtp = async (req, res, next) => {
   try {
-    const { email } = req.body;
-    const result = await authService.resendVerificationOtp({ email });
+    const { email, registrationToken } = req.body;
+    const result = await authService.resendVerificationOtp({ email, registrationToken });
     return res.status(200).json({ success: true, ...result });
   } catch (err) {
     return next(err);

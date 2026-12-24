@@ -49,23 +49,56 @@ const registerValidator = [
   body("city").optional().isString().trim().isLength({ max: 100 }),
 ];
 
-const verifyEmailValidator = [
-  body("email")
+const updatePendingEmailValidator = [
+  body("registrationToken")
+    .isString()
     .trim()
     .notEmpty()
-    .withMessage("Email is required.")
+    .withMessage("registrationToken is required."),
+  body("newEmail")
+    .trim()
+    .notEmpty()
+    .withMessage("New email is required.")
     .isEmail()
-    .withMessage("Please provide a valid email address."),
+    .withMessage("Please provide a valid email address.")
+    .toLowerCase(),
+];
+
+const verifyEmailValidator = [
+  body().custom((value) => {
+    const hasEmail = Boolean(value?.email && String(value.email).trim());
+    const hasToken = Boolean(value?.registrationToken && String(value.registrationToken).trim());
+    if (!hasEmail && !hasToken) {
+      throw new Error("Provide either email or registrationToken.");
+    }
+    return true;
+  }),
+  body("email")
+    .optional()
+    .trim()
+    .isEmail()
+    .withMessage("Please provide a valid email address.")
+    .toLowerCase(),
+  body("registrationToken").optional().isString().trim(),
   otpRule,
 ];
 
 const resendOtpValidator = [
+  body().custom((value) => {
+    const hasEmail = Boolean(value?.email && String(value.email).trim());
+    const hasToken = Boolean(value?.registrationToken && String(value.registrationToken).trim());
+    if (!hasEmail && !hasToken) {
+      throw new Error("Provide either email or registrationToken.");
+    }
+    return true;
+  }),
   body("email")
+    .optional()
     .trim()
-    .notEmpty()
-    .withMessage("Email is required.")
     .isEmail()
-    .withMessage("Please provide a valid email address."),
+    .withMessage("Please provide a valid email address.")
+    .toLowerCase(),
+  body("registrationToken").optional().isString().trim(),
 ];
 
 const loginValidator = [
@@ -169,6 +202,7 @@ const updateProfileValidator = [
 
 module.exports = {
   registerValidator,
+  updatePendingEmailValidator,
   verifyEmailValidator,
   resendOtpValidator,
   loginValidator,

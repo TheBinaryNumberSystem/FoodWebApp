@@ -1,5 +1,7 @@
+const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const mongoose = require("mongoose");
+const PendingRegistration = require("../models/PendingRegistration");
 const authConfig = require("../config/env");
 const { ROLES, OTP_PURPOSES } = require("../constants/roles");
 const { cacheService, cacheKeys } = require("./cache.service");
@@ -20,6 +22,25 @@ const { AppError } = require("../utils/AppError");
 
 function getUserModel() {
   return mongoose.model("User");
+}
+
+function getPendingExpiryDate() {
+  return new Date(
+    Date.now() + authConfig.otp.pendingRegistrationExpiresMinutes * 60 * 1000
+  );
+}
+
+function sanitizePending(pending) {
+  return {
+    name: pending.name,
+    email: pending.email,
+    phoneno: pending.phoneno,
+    role: ROLES.CUSTOMER,
+    address: pending.address || "",
+    sector: pending.sector || "",
+    city: pending.city || "",
+    isEmailVerified: false,
+  };
 }
 
 function buildIdentifierQuery(rawIdentifier) {
@@ -87,10 +108,11 @@ class AuthService {
   }
 
   /**
-   * Register a new user.
+   * Register a new user using the Pending Registration (TTL) pattern:
+   * - Validates email & phone are not already registered in goodness_users.
+   * - Stores signup payload (with bcrypt-hashed password) temporarily in pending_registrations.
+   * - Inserts into goodness_users (and generates username) ONLY after OTP verification.
    * - Role defaults strictly to "customer".
-   * - Username is NOT accepted at registration; auto-generated from email local-part.
-   * - Requires email OTP verification before login.
    */
   async register({ name, email, phoneno, password, address = "", sector = "", city = "" }) {
     const User = getUserModel();
@@ -127,60 +149,59 @@ class AuthService {
       );
     }
 
-    const username = await generateUniqueUsername(User, normalizedEmail);
     const hashedPassword = await bcrypt.hash(password, authConfig.security.bcryptSaltRounds);
+    const registrationId = crypto.randomUUID();
+    const expiresAt = getPendingExpiryDate();
 
-    let user;
-    try {
-      user = await User.create({
-        name: String(name).trim(),
-        username,
-        email: normalizedEmail,
-        phoneno: normalizedPhone,
-        password: hashedPassword,
-        role: ROLES.CUSTOMER,
-        isEmailVerified: false,
-        address: String(address || "").trim(),
-        sector: String(sector || "").trim(),
-        city: String(city || "").trim(),
-      });
-    } catch (err) {
-      if (err && err.code === 11000) {
-        throw new AppError(
-          "An account with these details already exists. Please try again.",
-          409,
-          "DUPLICATE_ACCOUNT"
-        );
-      }
-      throw err;
-    }
+    // Replace any stale pending signup for the exact same email so OTP lookup stays deterministic
+    await PendingRegistration.deleteMany({ email: normalizedEmail });
+
+    const pending = await PendingRegistration.create({
+      registrationId,
+      name: String(name).trim(),
+      email: normalizedEmail,
+      phoneno: normalizedPhone,
+      password: hashedPassword,
+      address: String(address || "").trim(),
+      sector: String(sector || "").trim(),
+      city: String(city || "").trim(),
+      expiresAt,
+    });
 
     try {
       const otpData = await otpService.createOtp({
         email: normalizedEmail,
-        userId: user._id,
+        userId: null,
         purpose: OTP_PURPOSES.EMAIL_VERIFICATION,
         skipCooldown: true,
       });
 
       await emailService.sendVerificationOtp({
         to: normalizedEmail,
-        name: user.name,
+        name: pending.name,
         otp: otpData.otp,
         expiresMinutes: otpData.expiresMinutes,
       });
 
+      const { registrationToken, expiresInSeconds: pendingExpiresInSeconds } =
+        tokenService.signRegistrationToken({
+          registrationId: pending.registrationId,
+          email: normalizedEmail,
+        });
+
       return {
         message:
-          "Registration successful. Please verify your email using the OTP sent to your inbox.",
+          "Registration initiated. Please verify your email using the OTP sent to your inbox.",
         requiresVerification: true,
+        registrationToken,
+        pendingExpiresInSeconds,
         otpExpiresInSeconds: otpData.expiresMinutes * 60,
         resendAfterSeconds: otpData.resendAfterSeconds,
-        user: sanitizeUser(user),
+        pendingUser: sanitizePending(pending),
       };
     } catch (err) {
-      // Avoid leaving an unverified account orphaned if OTP dispatch fails immediately
-      await User.deleteOne({ _id: user._id }).catch(() => {});
+      // Avoid leaving a pending record orphaned if OTP dispatch fails immediately
+      await PendingRegistration.deleteOne({ registrationId }).catch(() => {});
       await otpService
         .clearOtps({ email: normalizedEmail, purpose: OTP_PURPOSES.EMAIL_VERIFICATION })
         .catch(() => {});
@@ -189,35 +210,263 @@ class AuthService {
   }
 
   /**
-   * Verify a user's email with the OTP sent during registration and issue JWTs.
+   * Edit email on an active pending registration (requires signed registrationToken).
+   * Prevents hijacking someone else's pending signup while fixing typos on the OTP screen.
    */
-  async verifyEmail({ email, otp }, meta = {}) {
-    const User = getUserModel();
-    const normalizedEmail = normalizeEmail(email);
+  async updatePendingRegistrationEmail({ registrationToken, newEmail }) {
+    const payload = tokenService.verifyRegistrationToken(registrationToken);
+    const normalizedNewEmail = normalizeEmail(newEmail);
 
-    const user = await User.findOne({ email: normalizedEmail });
-    if (!user) {
-      throw new AppError("Account not found for this email.", 404, "USER_NOT_FOUND");
+    const pending = await PendingRegistration.findOne({
+      registrationId: payload.registrationId,
+    });
+    if (!pending || pending.expiresAt.getTime() <= Date.now()) {
+      throw new AppError(
+        "Your pending registration has expired. Please register again.",
+        410,
+        "REGISTRATION_EXPIRED"
+      );
     }
 
-    if (user.isEmailVerified) {
+    const User = getUserModel();
+    const existingVerified = await User.exists({ email: normalizedNewEmail });
+    if (existingVerified) {
       throw new AppError(
-        "Email is already verified. You can log in directly.",
-        400,
-        "EMAIL_ALREADY_VERIFIED"
+        "An account with this email already exists.",
+        409,
+        "EMAIL_EXISTS"
+      );
+    }
+
+    const oldEmail = pending.email;
+    const isSameEmail = oldEmail === normalizedNewEmail;
+
+    if (!isSameEmail) {
+      await otpService.clearOtps({
+        email: oldEmail,
+        purpose: OTP_PURPOSES.EMAIL_VERIFICATION,
+      });
+      await PendingRegistration.deleteMany({
+        email: normalizedNewEmail,
+        registrationId: { $ne: pending.registrationId },
+      });
+      pending.email = normalizedNewEmail;
+    }
+
+    pending.expiresAt = getPendingExpiryDate();
+    await pending.save();
+
+    const otpData = await otpService.createOtp({
+      email: normalizedNewEmail,
+      userId: null,
+      purpose: OTP_PURPOSES.EMAIL_VERIFICATION,
+      skipCooldown: !isSameEmail,
+    });
+
+    await emailService.sendVerificationOtp({
+      to: normalizedNewEmail,
+      name: pending.name,
+      otp: otpData.otp,
+      expiresMinutes: otpData.expiresMinutes,
+    });
+
+    const { registrationToken: updatedToken, expiresInSeconds: pendingExpiresInSeconds } =
+      tokenService.signRegistrationToken({
+        registrationId: pending.registrationId,
+        email: normalizedNewEmail,
+      });
+
+    return {
+      message: isSameEmail
+        ? "A new verification OTP has been sent to your email."
+        : "Email updated. A new verification OTP has been sent to your updated email.",
+      requiresVerification: true,
+      registrationToken: updatedToken,
+      pendingExpiresInSeconds,
+      otpExpiresInSeconds: otpData.expiresMinutes * 60,
+      resendAfterSeconds: otpData.resendAfterSeconds,
+      pendingUser: sanitizePending(pending),
+    };
+  }
+
+  /**
+   * Verify email OTP:
+   * - Promotes the matching PendingRegistration into goodness_users (generating unique username).
+   * - Also supports verifying legacy unverified accounts already stored in goodness_users.
+   */
+  async verifyEmail({ email, otp, registrationToken }, meta = {}) {
+    const User = getUserModel();
+    let pending = null;
+    let targetEmail = email ? normalizeEmail(email) : "";
+
+    if (registrationToken) {
+      const payload = tokenService.verifyRegistrationToken(registrationToken);
+      pending = await PendingRegistration.findOne({
+        registrationId: payload.registrationId,
+      }).select("+password");
+
+      if (!pending || pending.expiresAt.getTime() <= Date.now()) {
+        throw new AppError(
+          "Your pending registration has expired. Please register again.",
+          410,
+          "REGISTRATION_EXPIRED"
+        );
+      }
+      targetEmail = pending.email;
+    }
+
+    if (!targetEmail) {
+      throw new AppError(
+        "Email or registrationToken is required.",
+        422,
+        "EMAIL_REQUIRED"
+      );
+    }
+
+    // Legacy compatibility: handle accounts already present in goodness_users
+    const existingUser = await User.findOne({ email: targetEmail });
+    if (existingUser) {
+      if (existingUser.isEmailVerified) {
+        if (pending) {
+          await PendingRegistration.deleteOne({ registrationId: pending.registrationId }).catch(
+            () => {}
+          );
+        }
+        throw new AppError(
+          "Email is already verified. You can log in directly.",
+          400,
+          "EMAIL_ALREADY_VERIFIED"
+        );
+      }
+
+      await otpService.verifyOtp({
+        email: targetEmail,
+        purpose: OTP_PURPOSES.EMAIL_VERIFICATION,
+        otp,
+      });
+
+      existingUser.isEmailVerified = true;
+      existingUser.emailVerifiedAt = new Date();
+      existingUser.lastLoginAt = new Date();
+      await existingUser.save();
+
+      const sanitized = await this.cacheUserSnapshot(existingUser);
+      const tokens = await tokenService.issueAuthTokens(existingUser, meta);
+
+      return {
+        message: "Email verified successfully. Your account is now active.",
+        user: sanitized,
+        tokens,
+      };
+    }
+
+    if (!pending) {
+      pending = await PendingRegistration.findOne({ email: targetEmail })
+        .sort({ createdAt: -1 })
+        .select("+password");
+    }
+
+    if (!pending || pending.expiresAt.getTime() <= Date.now()) {
+      throw new AppError(
+        "Pending registration not found or expired. Please register again.",
+        404,
+        "REGISTRATION_NOT_FOUND"
       );
     }
 
     await otpService.verifyOtp({
-      email: normalizedEmail,
+      email: targetEmail,
       purpose: OTP_PURPOSES.EMAIL_VERIFICATION,
       otp,
     });
 
-    user.isEmailVerified = true;
-    user.emailVerifiedAt = new Date();
-    user.lastLoginAt = new Date();
-    await user.save();
+    // Race-condition guard before inserting into goodness_users
+    const conflict = await User.findOne({
+      $or: [{ email: pending.email }, { phoneno: pending.phoneno }],
+    });
+    if (conflict) {
+      await PendingRegistration.deleteOne({ registrationId: pending.registrationId }).catch(
+        () => {}
+      );
+      throw new AppError(
+        conflict.email === pending.email
+          ? "An account with this email already exists."
+          : "An account with this phone number already exists.",
+        409,
+        conflict.email === pending.email ? "EMAIL_EXISTS" : "PHONE_EXISTS"
+      );
+    }
+
+    const now = new Date();
+    const maxUsernameRetries = 5;
+    const triedUsernames = new Set();
+    let user;
+
+    for (let attempt = 0; attempt < maxUsernameRetries; attempt += 1) {
+      const username = await generateUniqueUsername(User, pending.email, triedUsernames);
+      triedUsernames.add(username);
+      try {
+        user = await User.create({
+          name: pending.name,
+          username,
+          email: pending.email,
+          phoneno: pending.phoneno,
+          password: pending.password,
+          role: ROLES.CUSTOMER,
+          isEmailVerified: true,
+          emailVerifiedAt: now,
+          lastLoginAt: now,
+          address: pending.address || "",
+          sector: pending.sector || "",
+          city: pending.city || "",
+        });
+        break;
+      } catch (err) {
+        const isDuplicate = Boolean(err && err.code === 11000);
+        const isUsernameCollision = Boolean(
+          isDuplicate &&
+            (err.keyPattern?.username || err.keyValue?.username !== undefined)
+        );
+
+        if (isUsernameCollision && attempt < maxUsernameRetries - 1) {
+          continue;
+        }
+        if (isUsernameCollision) {
+          throw new AppError(
+            "Could not finish creating your account right now. Please request a new OTP and try again.",
+            503,
+            "USERNAME_GENERATION_RETRY_EXHAUSTED"
+          );
+        }
+        if (isDuplicate) {
+          const isEmailCollision = Boolean(
+            err.keyPattern?.email || err.keyValue?.email !== undefined
+          );
+          const isPhoneCollision = Boolean(
+            err.keyPattern?.phoneno || err.keyValue?.phoneno !== undefined
+          );
+          throw new AppError(
+            isEmailCollision
+              ? "An account with this email already exists."
+              : isPhoneCollision
+              ? "An account with this phone number already exists."
+              : "An account with these details already exists. Please log in or register again.",
+            409,
+            isEmailCollision
+              ? "EMAIL_EXISTS"
+              : isPhoneCollision
+              ? "PHONE_EXISTS"
+              : "DUPLICATE_ACCOUNT"
+          );
+        }
+        throw err;
+      }
+    }
+
+    // Remove the verified pending registration (and any abandoned duplicates with same email/phone)
+    await PendingRegistration.deleteMany({
+      $or: [{ email: pending.email }, { phoneno: pending.phoneno }],
+    }).catch(() => {});
 
     const sanitized = await this.cacheUserSnapshot(user);
     const tokens = await tokenService.issueAuthTokens(user, meta);
@@ -232,15 +481,71 @@ class AuthService {
   /**
    * Resend email verification OTP (subject to cooldown).
    */
-  async resendVerificationOtp({ email }) {
+  async resendVerificationOtp({ email, registrationToken }) {
     const User = getUserModel();
-    const normalizedEmail = normalizeEmail(email);
-    const user = await User.findOne({ email: normalizedEmail });
+    let pending = null;
+    let targetEmail = email ? normalizeEmail(email) : "";
 
+    if (registrationToken) {
+      const payload = tokenService.verifyRegistrationToken(registrationToken);
+      pending = await PendingRegistration.findOne({
+        registrationId: payload.registrationId,
+      });
+      if (!pending || pending.expiresAt.getTime() <= Date.now()) {
+        throw new AppError(
+          "Your pending registration has expired. Please register again.",
+          410,
+          "REGISTRATION_EXPIRED"
+        );
+      }
+      targetEmail = pending.email;
+    }
+
+    if (!targetEmail) {
+      throw new AppError(
+        "Email or registrationToken is required.",
+        422,
+        "EMAIL_REQUIRED"
+      );
+    }
+
+    if (!pending) {
+      pending = await PendingRegistration.findOne({ email: targetEmail }).sort({
+        createdAt: -1,
+      });
+    }
+
+    if (pending && pending.expiresAt.getTime() > Date.now()) {
+      // Extend pending registration window while the user is actively verifying
+      pending.expiresAt = getPendingExpiryDate();
+      await pending.save();
+
+      const otpData = await otpService.createOtp({
+        email: pending.email,
+        userId: null,
+        purpose: OTP_PURPOSES.EMAIL_VERIFICATION,
+      });
+
+      await emailService.sendVerificationOtp({
+        to: pending.email,
+        name: pending.name,
+        otp: otpData.otp,
+        expiresMinutes: otpData.expiresMinutes,
+      });
+
+      return {
+        message: "A new verification OTP has been sent to your email.",
+        otpExpiresInSeconds: otpData.expiresMinutes * 60,
+        resendAfterSeconds: otpData.resendAfterSeconds,
+      };
+    }
+
+    // Legacy compatibility: check goodness_users for unverified accounts
+    const user = await User.findOne({ email: targetEmail });
     if (!user) {
       // Generic message to prevent email enumeration
       return {
-        message: "If an unverified account exists for this email, a new OTP has been sent.",
+        message: "If an unverified registration exists for this email, a new OTP has been sent.",
       };
     }
 
@@ -253,13 +558,13 @@ class AuthService {
     }
 
     const otpData = await otpService.createOtp({
-      email: normalizedEmail,
+      email: targetEmail,
       userId: user._id,
       purpose: OTP_PURPOSES.EMAIL_VERIFICATION,
     });
 
     await emailService.sendVerificationOtp({
-      to: normalizedEmail,
+      to: targetEmail,
       name: user.name,
       otp: otpData.otp,
       expiresMinutes: otpData.expiresMinutes,
@@ -282,6 +587,39 @@ class AuthService {
 
     const user = await User.findOne(query).select("+password");
     if (!user) {
+      // If inside the pending-registration TTL window, ONLY disclose after password matches
+      const trimmedId = String(rawIdentifier || "").trim();
+      const pendingQuery = isEmail(trimmedId)
+        ? { email: normalizeEmail(trimmedId) }
+        : isPhone(trimmedId)
+        ? { phoneno: normalizePhone(trimmedId) }
+        : null;
+
+      if (pendingQuery) {
+        const pending = await PendingRegistration.findOne(pendingQuery)
+          .sort({ createdAt: -1 })
+          .select("+password");
+        if (pending && pending.expiresAt.getTime() > Date.now()) {
+          const matchesPendingPassword = await bcrypt.compare(password, pending.password);
+          if (matchesPendingPassword) {
+            const { registrationToken } = tokenService.signRegistrationToken({
+              registrationId: pending.registrationId,
+              email: pending.email,
+            });
+            throw new AppError(
+              "Your registration is pending email verification. Please verify the OTP sent to your email or update your email address.",
+              403,
+              "EMAIL_NOT_VERIFIED",
+              {
+                requiresVerification: true,
+                email: pending.email,
+                registrationToken,
+              }
+            );
+          }
+        }
+      }
+
       throw new AppError("Invalid credentials.", 401, "INVALID_CREDENTIALS");
     }
 

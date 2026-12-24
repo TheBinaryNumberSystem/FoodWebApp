@@ -1,11 +1,14 @@
 import React, { useEffect, useState, useContext } from "react";
 import { UserContext } from "../../App";
 import { Link } from "react-router-dom";
+import { RoleBadge, ROLES } from "../../../auth-app";
+import { useToast } from "../ToastProvider";
 
 const Profile = () => {
   const [mypics, setPics] = useState([]);
   const [loading, setLoading] = useState(true);
   const { state } = useContext(UserContext);
+  const { showToast } = useToast();
 
   useEffect(() => {
     fetch("/mypost", {
@@ -48,9 +51,15 @@ const Profile = () => {
         )}
 
         <div className="flex-1 text-center sm:text-left">
-          <h1 className="font-display text-2xl font-bold text-stone-900 sm:text-3xl">
-            {state ? state.name : "Loading..."}
-          </h1>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 sm:justify-start">
+            <h1 className="font-display text-2xl font-bold text-stone-900 sm:text-3xl">
+              {state ? state.name : "Loading..."}
+            </h1>
+            {state?.role && <RoleBadge role={state.role} />}
+          </div>
+          {state?.username && (
+            <p className="mt-0.5 text-sm font-semibold text-brand-600">@{state.username}</p>
+          )}
           <p className="mt-1 text-sm text-stone-500">{state ? state.email : ""}</p>
           <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-brand-50 px-3.5 py-1 text-xs font-semibold text-brand-700">
             <span>{mypics.length}</span>
@@ -59,6 +68,20 @@ const Profile = () => {
         </div>
 
         <div className="flex flex-wrap justify-center gap-3">
+          <Link to="/account" className="btn-secondary">
+            Account Settings
+          </Link>
+          {state?.role === ROLES.CUSTOMER && (
+            <button
+              type="button"
+              onClick={() =>
+                showToast("Seller onboarding & approval flow is coming soon!", "info")
+              }
+              className="btn-secondary border-brand-200 text-brand-700 hover:bg-brand-50"
+            >
+              Sell at Goodness
+            </button>
+          )}
           <Link to="/createpost" className="btn-secondary">
             + Add Dish
           </Link>

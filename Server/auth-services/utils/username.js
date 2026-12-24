@@ -94,27 +94,29 @@ function extractBaseUsername(email) {
 /**
  * Generate a unique username from an email address, checking the User model.
  */
-async function generateUniqueUsername(UserModel, email) {
+async function generateUniqueUsername(UserModel, email, exclude = new Set()) {
   const base = extractBaseUsername(email);
 
+  const isTaken = async (candidate) => {
+    if (exclude.has(candidate)) return true;
+    return Boolean(await UserModel.exists({ username: candidate }));
+  };
+
   // First try exact email local-part (e.g. abhi2872)
-  const existing = await UserModel.exists({ username: base });
-  if (!existing) return base;
+  if (!(await isTaken(base))) return base;
 
   // Next try sequential short suffixes (abhi28721, abhi28722, ...)
   for (let i = 1; i <= 20; i += 1) {
     const suffix = String(i);
     const candidate = `${base.slice(0, 30 - suffix.length)}${suffix}`;
-    const taken = await UserModel.exists({ username: candidate });
-    if (!taken) return candidate;
+    if (!(await isTaken(candidate))) return candidate;
   }
 
   // Fallback to random numeric suffix
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const suffix = String(crypto.randomInt(1000, 999999));
     const candidate = `${base.slice(0, 30 - suffix.length)}${suffix}`;
-    const taken = await UserModel.exists({ username: candidate });
-    if (!taken) return candidate;
+    if (!(await isTaken(candidate))) return candidate;
   }
 
   return `u${Date.now().toString(36)}`;

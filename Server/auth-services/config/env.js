@@ -51,6 +51,10 @@ const authConfig = {
     resendCooldownSeconds: toInt(process.env.OTP_RESEND_COOLDOWN_SECONDS, 60),
     maxAttempts: toInt(process.env.OTP_MAX_ATTEMPTS, 5),
     resetTokenExpiresMinutes: toInt(process.env.RESET_TOKEN_EXPIRES_MINUTES, 15),
+    pendingRegistrationExpiresMinutes: toInt(
+      process.env.PENDING_REGISTRATION_EXPIRES_MINUTES,
+      30
+    ),
   },
   security: {
     bcryptSaltRounds: toInt(process.env.BCRYPT_SALT_ROUNDS, 12),

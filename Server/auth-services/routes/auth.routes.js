@@ -65,6 +65,13 @@ router.post(
   validate,
   controller.register
 );
+router.patch(
+  "/register/email",
+  otpSendLimiter,
+  validators.updatePendingEmailValidator,
+  validate,
+  controller.updatePendingEmail
+);
 router.post(
   "/verify-email",
   otpVerifyLimiter,

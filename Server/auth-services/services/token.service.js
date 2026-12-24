@@ -280,6 +280,51 @@ class TokenService {
       throw new AppError("Invalid password reset token.", 400, "INVALID_RESET_TOKEN");
     }
   }
+
+  signRegistrationToken({ registrationId, email }) {
+    const expiresInSeconds = authConfig.otp.pendingRegistrationExpiresMinutes * 60;
+    const token = jwt.sign(
+      {
+        registrationId,
+        email,
+        type: "pending_registration",
+      },
+      authConfig.otp.secret,
+      {
+        expiresIn: `${authConfig.otp.pendingRegistrationExpiresMinutes}m`,
+        issuer: authConfig.jwt.issuer,
+        audience: authConfig.jwt.audience,
+      }
+    );
+
+    return {
+      registrationToken: token,
+      expiresInSeconds,
+    };
+  }
+
+  verifyRegistrationToken(token) {
+    try {
+      const payload = jwt.verify(token, authConfig.otp.secret, {
+        issuer: authConfig.jwt.issuer,
+        audience: authConfig.jwt.audience,
+      });
+      if (payload.type !== "pending_registration" || !payload.registrationId) {
+        throw new AppError("Invalid registration token.", 401, "INVALID_REGISTRATION_TOKEN");
+      }
+      return payload;
+    } catch (err) {
+      if (err instanceof AppError) throw err;
+      if (err.name === "TokenExpiredError") {
+        throw new AppError(
+          "Your pending registration has expired. Please register again.",
+          410,
+          "REGISTRATION_EXPIRED"
+        );
+      }
+      throw new AppError("Invalid registration token.", 401, "INVALID_REGISTRATION_TOKEN");
+    }
+  }
 }
 
 module.exports = {

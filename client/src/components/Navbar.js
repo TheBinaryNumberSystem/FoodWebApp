@@ -1,6 +1,7 @@
 import React, { useContext, useEffect, useState } from "react";
 import { Outlet, Link, useLocation, useNavigate } from "react-router-dom";
 import { UserContext } from "../App";
+import { useAuth } from "../../auth-app";
 
 const Navbar = () => {
   const [searchOpen, setSearchOpen] = useState(false);
@@ -8,7 +9,8 @@ const Navbar = () => {
   const [search, setSearch] = useState("");
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
-  const { state, dispatch } = useContext(UserContext);
+  const { state } = useContext(UserContext);
+  const { logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -56,9 +58,8 @@ const Navbar = () => {
       .finally(() => setSearching(false));
   };
 
-  const handleLogout = () => {
-    localStorage.clear();
-    dispatch({ type: "CLEAR" });
+  const handleLogout = async () => {
+    await logout();
     navigate("/signin");
   };
 
